@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Analyzer Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/lightbox2/2.11.3/css/lightbox.min.css">
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4">
+    <div class="max-w-7xl mx-auto">
+        <div class="bg-gray-800 rounded-xl p-6 shadow-2xl space-y-8">
+            <!-- En-tête -->
+            <div class="text-center space-y-4">
+                <h1 class="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                    Video Analyzer Pro
+                </h1>
+                <p class="text-gray-400">Analyse vidéo avancée avec extraction de métadonnées, reconnaissance vocale et traitement d'images</p>
+            </div>
+
+            <!-- Zone d'upload améliorée -->
+            <div class="border-2 border-dashed border-gray-600 rounded-xl p-8 text-center transition-all duration-300 hover:border-blue-500"
+                 id="dropZone"
+                 ondragover="event.preventDefault()"
+                 ondrop="handleDrop(event)">
+                <input type="file" id="fileInput" class="hidden" accept="video/*">
+                <label for="fileInput" class="cursor-pointer space-y-4">
+                    <div class="text-blue-400">
+                        <svg class="w-20 h-20 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13l-3 3m0 0l-3-3m3 3V8m0 13a9 9 0 110-18 9 9 0 010 18z"/>
+                        </svg>
+                    </div>
+                    <div class="space-y-2">
+                        <button class="bg-blue-600 hover:bg-blue-700 px-8 py-3 rounded-full font-semibold transition-all">
+                            Sélectionner une vidéo
+                        </button>
+                        <p class="text-sm text-gray-400">Formats supportés: MP4, MOV, AVI (max 500MB)</p>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Panneau de contrôle -->
+            <div id="controlPanel" class="hidden space-y-6">
+                <!-- Métriques en temps réel -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-gray-700 p-4 rounded-xl flex items-center space-x-4">
+                        <div class="text-blue-400">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="text-2xl font-bold" id="frameCount">0</div>
+                            <div class="text-gray-400">Frames analysées</div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gray-700 p-4 rounded-xl flex items-center space-x-4">
+                        <div class="text-green-400">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="text-2xl font-bold" id="processingTime">0s</div>
+                            <div class="text-gray-400">Temps de traitement</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recherche et filtres -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <input type="text" id="searchInput" placeholder="Rechercher des mots-clés..." 
+                           class="w-full p-3 rounded-lg bg-gray-700 border border-gray-600 focus:border-blue-500 focus:outline-none">
+                    
+                    <div class="flex space-x-4">
+                        <button onclick="toggleView('keywords')" class="filter-btn active">Mots-clés</button>
+                        <button onclick="toggleView('frames')" class="filter-btn">Frames</button>
+                        <button onclick="downloadReport()" class="bg-green-600 hover:bg-green-700 px-4 rounded-lg">
+                            Exporter
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Résultats dynamiques -->
+                <div id="resultsContainer" class="space-y-8">
+                    <!-- Nuage de mots-clés interactif -->
+                    <div id="keywordsSection" class="bg-gray-700 rounded-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">Analyse sémantique</h2>
+                        <div id="keywordsCloud" class="flex flex-wrap gap-3"></div>
+                    </div>
+
+                    <!-- Galerie d'images améliorée -->
+                    <div id="framesSection" class="bg-gray-700 rounded-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">Visualisation des frames</h2>
+                        <div id="gallery" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+                    </div>
+
+                    <!-- Métadonnées vidéo -->
+                    <div class="bg-gray-700 rounded-xl p-6">
+                        <h2 class="text-xl font-bold mb-4">Informations techniques</h2>
+                        <div id="metadata" class="grid grid-cols-2 gap-4 text-gray-300"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lightbox2/2.11.3/js/lightbox.min.js"></script>
+    <script>
+        let currentAnalysis = null;
+        let refreshInterval = null;
+
+        // Gestion des fichiers
+        document.getElementById('fileInput').addEventListener('change', handleFile);
+        
+        async function handleFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            showLoading(true);
+            const formData = new FormData();
+            formData.append('video', file);
+
+            try {
+                const response = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await response.json();
+                
+                currentAnalysis = data.filename;
+                document.getElementById('controlPanel').classList.remove('hidden');
+                startProgressMonitoring();
+                
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        // Surveillance de la progression
+        function startProgressMonitoring() {
+            refreshInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/results/${currentAnalysis}`);
+                    const data = await response.json();
+                    
+                    if (data.error) throw new Error(data.error);
+                    if (data.processing_time) {
+                        clearInterval(refreshInterval);
+                        updateUI(data);
+                    }
+                } catch (error) {
+                    console.error('Erreur:', error);
+                }
+            }, 2000);
+        }
+
+        // Mise à jour de l'interface
+        function updateUI(data) {
+            // Métriques
+            document.getElementById('frameCount').textContent = data.frames.length;
+            document.getElementById('processingTime').textContent = `${data.processing_time.toFixed(1)}s`;
+
+            // Nuage de mots-clés
+            const cloud = document.getElementById('keywordsCloud');
+            cloud.innerHTML = Object.entries(data.keywords)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 20)
+                .map(([word, percent]) => `
+                    <div class="px-4 py-2 bg-blue-600 rounded-full cursor-pointer hover:bg-blue-700 transition-colors"
+                         onclick="searchKeyword('${word}')"
+                         style="font-size: ${14 + percent * 0.5}px">
+                        ${word} (${percent.toFixed(1)}%)
+                    </div>
+                `).join('');
+
+            // Galerie d'images
+            const gallery = document.getElementById('gallery');
+            gallery.innerHTML = data.frames.slice(0, 12).map(frame => `
+                <a href="${frame}" data-lightbox="gallery" class="group">
+                    <img src="${frame}" class="w-full h-48 object-cover rounded-lg transform group-hover:scale-105 transition-transform">
+                </a>
+            `).join('');
+
+            // Métadonnées
+            document.getElementById('metadata').innerHTML = `
+                <div>Durée: ${data.metadata.duration.toFixed(1)}s</div>
+                <div>Résolution: ${data.metadata.resolution}</div>
+                <div>Codec: ${data.metadata.codec}</div>
+                <div>Frames analysées: ${data.frames.length}</div>
+            `;
+        }
+
+        // Fonctions utilitaires
+        function searchKeyword(keyword) {
+            document.getElementById('searchInput').value = keyword;
+            filterResults();
+        }
+
+        function filterResults() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            document.querySelectorAll('#keywordsCloud div').forEach(el => {
+                el.style.display = el.textContent.toLowerCase().includes(searchTerm) ? 'flex' : 'none';
+            });
+        }
+
+        function downloadReport() {
+            window.open('/download/report', '_blank');
+        }
+
+        function showLoading(show) {
+            document.getElementById('dropZone').classList.toggle('hidden', show);
+        }
+
+        function showError(message) {
+            alert(`Erreur: ${message}`);
+            showLoading(false);
+        }
+    </script>
+
+    <style>
+        .filter-btn {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            background-color: #4B5563; /* bg-gray-600 */
+            transition: background-color 0.2s;
+        }
+        .filter-btn:hover {
+            background-color: #6B7280; /* hover:bg-gray-500 */
+        }
+        .filter-btn.active {
+            background-color: #2563EB; /* bg-blue-600 */
+        }
+        .filter-btn.active:hover {
+            background-color: #3B82F6; /* hover:bg-blue-500 */
+        }
+    </style>
+</body>
+</html>
