@@ -7,6 +7,7 @@ from pydub import AudioSegment
 from collections import Counter
 import time
 import json
+import tempfile
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
@@ -64,17 +65,25 @@ def analyze_audio(audio_path):
     
     keywords = Counter()
     for i, chunk in enumerate(chunks):
-        chunk.export("temp.wav", format="wav")
-        with sr.AudioFile("temp.wav") as source:
-            try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
+            temp_path = temp_file.name
+
+        try:
+            chunk.export(temp_path, format="wav")
+            with sr.AudioFile(temp_path) as source:
                 audio_data = recognizer.record(source)
                 text = recognizer.recognize_google(audio_data, language='fr-FR')
                 keywords.update(text.lower().split())
-            except Exception as e:
-                print(f"Erreur reconnaissance: {str(e)}")
-        os.remove("temp.wav")
+        except Exception as e:
+            print(f"Erreur reconnaissance: {str(e)}")
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
     
     total = sum(keywords.values())
+    if total == 0:
+        return {}
+
     return {word: (count/total)*100 for word, count in keywords.items()}
 
 @app.route('/')
